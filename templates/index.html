@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Code Reviewer</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Marked.js for Markdown rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <!-- Highlight.js for syntax highlighting -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        * {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+        
+        body {
+            background: #0a0a0a;
+        }
+        
+        /* Antigravity Dark Theme Colors */
+        :root {
+            --bg-primary: #0a0a0a;
+            --bg-secondary: #141414;
+            --bg-tertiary: #1a1a1a;
+            --border-subtle: #2a2a2a;
+            --border-focus: #3a3a3a;
+            --text-primary: #e8e8e8;
+            --text-secondary: #a0a0a0;
+            --text-muted: #6a6a6a;
+            --accent-primary: #7c3aed;
+            --accent-secondary: #5b21b6;
+            --accent-blue: #3b82f6;
+        }
+        
+        .card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+        }
+        
+        .card:hover {
+            border-color: var(--border-focus);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.4);
+        }
+        
+        .spinner {
+            border: 2px solid rgba(0, 0, 0, 0.2);
+            border-top: 2px solid #000;
+            border-radius: 50%;
+            width: 16px;
+            height: 16px;
+            animation: spin 0.6s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .code-block {
+            position: relative;
+        }
+        
+        .copy-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-subtle);
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 11px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        
+        .copy-btn:hover {
+            background: var(--border-focus);
+            color: var(--text-primary);
+        }
+        
+        #result-container h2 {
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-top: 1.5rem;
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        #result-container h2:first-child {
+            margin-top: 0;
+        }
+        
+        #result-container p {
+            margin-bottom: 0.75rem;
+            line-height: 1.6;
+            color: var(--text-secondary);
+        }
+        
+        #result-container ul,
+        #result-container ol {
+            margin-left: 1.5rem;
+            margin-bottom: 0.75rem;
+            color: var(--text-secondary);
+        }
+        
+        #result-container li {
+            margin-bottom: 0.5rem;
+        }
+        
+        #result-container pre {
+            background: var(--bg-primary);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 1rem;
+            overflow-x: auto;
+            margin-bottom: 1rem;
+        }
+        
+        #result-container code {
+            background: var(--bg-tertiary);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.875em;
+            color: var(--text-primary);
+        }
+        
+        #result-container pre code {
+            background: transparent;
+            padding: 0;
+        }
+        
+        /* Custom Scrollbar */
+        #result-container::-webkit-scrollbar,
+        textarea::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        #result-container::-webkit-scrollbar-track,
+        textarea::-webkit-scrollbar-track {
+            background: var(--bg-secondary);
+        }
+        
+        #result-container::-webkit-scrollbar-thumb,
+        textarea::-webkit-scrollbar-thumb {
+            background: var(--border-focus);
+            border-radius: 3px;
+        }
+        
+        #result-container::-webkit-scrollbar-thumb:hover,
+        textarea::-webkit-scrollbar-thumb:hover {
+            background: #4a4a4a;
+        }
+    </style>
+</head>
+<body class="bg-[#0a0a0a] text-[#e8e8e8] min-h-screen py-8 px-4">
+    <div class="max-w-[1800px] mx-auto">
+        <!-- Header -->
+        <div class="text-center mb-10">
+            <h1 class="text-5xl font-bold mb-3 text-white tracking-tight">
+                AI Code Reviewer
+            </h1>
+            <p class="text-[#6a6a6a] text-sm">© Akriti Kumari. All rights reserved</p>
+        </div>
+        
+        <!-- Main Grid Layout: Side by Side -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <!-- Left Column: Input Section -->
+            <div class="card p-6 flex flex-col h-[calc(100vh-200px)] min-h-[600px]">
+                <div class="flex items-center justify-between mb-3">
+                    <label for="code-input" class="text-sm font-medium text-[#a0a0a0] flex items-center gap-2">
+                        <i data-lucide="code" class="w-4 h-4"></i>
+                        Input Code
+                    </label>
+                </div>
+                <textarea 
+                    id="code-input" 
+                    class="flex-1 w-full bg-[#0a0a0a] text-[#e8e8e8] border border-[#2a2a2a] rounded-lg p-4 font-mono text-sm focus:outline-none focus:border-[#7c3aed] resize-none transition-all"
+                    placeholder="// Paste your code here...&#10;function example() {&#10;    return 'Hello World';&#10;}"
+                ></textarea>
+                
+                <button 
+                    id="review-btn" 
+                    class="mt-4 w-full bg-white hover:bg-gray-100 text-black font-semibold py-3.5 px-6 rounded-lg transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-white/10 hover:shadow-white/20"
+                >
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    <span id="btn-text">Analyze Code</span>
+                    <div id="spinner" class="spinner hidden"></div>
+                </button>
+            </div>
+            
+            <!-- Right Column: Results Section -->
+            <div class="card p-6 h-[calc(100vh-200px)] min-h-[600px] flex flex-col">
+                <div class="flex items-center gap-2 mb-4">
+                    <i data-lucide="file-text" class="w-4 h-4 text-[#a0a0a0]"></i>
+                    <h2 class="text-sm font-medium text-[#a0a0a0]">Review Results</h2>
+                </div>
+                
+                <!-- Empty State -->
+                <div id="empty-state" class="flex-1 flex items-center justify-center text-center">
+                    <div>
+                        <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-[#1a1a1a] flex items-center justify-center">
+                            <i data-lucide="scan-search" class="w-8 h-8 text-[#6a6a6a]"></i>
+                        </div>
+                        <p class="text-[#6a6a6a] text-sm">Paste code and click analyze</p>
+                        <p class="text-[#4a4a4a] text-xs mt-1">AI review will appear here</p>
+                    </div>
+                </div>
+                
+                <!-- Results Container -->
+                <div id="result-container" class="hidden flex-1 overflow-y-auto text-sm pr-2"></div>
+                
+                <!-- Error Display -->
+                <div id="error-section" class="hidden">
+                    <div class="bg-red-950/30 border border-red-900/50 rounded-lg p-4">
+                        <div class="flex items-center gap-2 mb-2">
+                            <i data-lucide="alert-circle" class="w-4 h-4 text-red-400"></i>
+                            <h3 class="text-red-400 font-medium text-sm">Error</h3>
+                        </div>
+                        <p id="error-message" class="text-[#a0a0a0] text-sm"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const codeInput = document.getElementById('code-input');
+        const reviewBtn = document.getElementById('review-btn');
+        const btnText = document.getElementById('btn-text');
+        const spinner = document.getElementById('spinner');
+        const emptyState = document.getElementById('empty-state');
+        const resultContainer = document.getElementById('result-container');
+        const errorSection = document.getElementById('error-section');
+        const errorMessage = document.getElementById('error-message');
+        
+        // Initialize Lucide icons
+        lucide.createIcons();
+        
+        // Configure marked options
+        marked.setOptions({
+            highlight: function(code, lang) {
+                if (lang && hljs.getLanguage(lang)) {
+                    return hljs.highlight(code, { language: lang }).value;
+                }
+                return hljs.highlightAuto(code).value;
+            },
+            breaks: true,
+            gfm: true
+        });
+        
+        reviewBtn.addEventListener('click', async () => {
+            const code = codeInput.value.trim();
+            
+            if (!code) {
+                showError('Please paste some code to review.');
+                return;
+            }
+            
+            // Show loading state
+            btnText.textContent = 'Analyzing...';
+            spinner.classList.remove('hidden');
+            reviewBtn.disabled = true;
+            emptyState.classList.add('hidden');
+            resultContainer.classList.add('hidden');
+            errorSection.classList.add('hidden');
+            
+            try {
+                const response = await fetch('/review', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ code })
+                });
+                
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.error || 'Failed to get review');
+                }
+                
+                // Render markdown
+                const html = marked.parse(data.markdown);
+                resultContainer.innerHTML = html;
+                
+                // Add icons to section headers
+                addSectionIcons();
+                
+                // Add copy buttons to code blocks
+                addCopyButtons();
+                
+                // Show results
+                resultContainer.classList.remove('hidden');
+                
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                // Reset button state
+                btnText.textContent = 'Analyze Code';
+                spinner.classList.add('hidden');
+                reviewBtn.disabled = false;
+            }
+        });
+        
+        function showError(message) {
+            errorMessage.textContent = message;
+            errorSection.classList.remove('hidden');
+            emptyState.classList.add('hidden');
+            resultContainer.classList.add('hidden');
+            lucide.createIcons();
+        }
+        
+        function addSectionIcons() {
+            const headers = resultContainer.querySelectorAll('h2');
+            const iconMap = {
+                'Bugs & Errors': 'bug',
+                'Optimization': 'zap',
+                'Security': 'shield-alert',
+                'Refactored Code': 'code-2'
+            };
+            
+            headers.forEach(header => {
+                const text = header.textContent.trim();
+                const iconName = iconMap[text];
+                if (iconName) {
+                    const icon = document.createElement('i');
+                    icon.setAttribute('data-lucide', iconName);
+                    icon.className = 'w-4 h-4';
+                    header.insertBefore(icon, header.firstChild);
+                }
+            });
+            
+            lucide.createIcons();
+        }
+        
+        function addCopyButtons() {
+            const codeBlocks = resultContainer.querySelectorAll('pre');
+            codeBlocks.forEach((block) => {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'code-block';
+                block.parentNode.insertBefore(wrapper, block);
+                wrapper.appendChild(block);
+                
+                const copyBtn = document.createElement('button');
+                copyBtn.className = 'copy-btn';
+                copyBtn.textContent = 'Copy';
+                copyBtn.addEventListener('click', () => {
+                    const code = block.textContent;
+                    navigator.clipboard.writeText(code).then(() => {
+                        copyBtn.textContent = 'Copied!';
+                        setTimeout(() => {
+                            copyBtn.textContent = 'Copy';
+                        }, 2000);
+                    });
+                });
+                wrapper.appendChild(copyBtn);
+            });
+        }
+    </script>
+</body>
+</html>
